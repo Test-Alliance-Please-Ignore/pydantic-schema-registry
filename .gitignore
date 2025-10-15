@@ -4,3 +4,4 @@ schema_registry.egg-info/
 .vscode/
 .env
 .env.sh
+**/__pycache__

@@ -46,7 +46,7 @@ class Schema:
         )
         for raw_page in paginator.paginate(**page_options):
             schema_versions: _SchemaVersionsPageModel = (
-                _SchemaVersionsPageModel.parse_obj(raw_page)
+                _SchemaVersionsPageModel.model_validate(raw_page)
             )
             for version in schema_versions.schema_versions:
                 self._versions[
@@ -62,7 +62,7 @@ class Schema:
             SchemaVersion=schema_version.schema_version,
         )
         response = self.schema_client.describe_schema(**describe_opts)
-        content: _SchemaContentModel = _SchemaContentModel.parse_obj(response)
+        content: _SchemaContentModel = _SchemaContentModel.model_validate(response)
         return content
 
     def get(self, version=None) -> _SchemaContentModel:
@@ -97,7 +97,7 @@ class SchemaRegistry:
             page_options["SchemaNamePrefix"] = self.prefix
 
         for raw_page in paginator.paginate(**page_options):
-            schema_page: _SchemaPageModel = _SchemaPageModel.parse_obj(raw_page)
+            schema_page: _SchemaPageModel = _SchemaPageModel.model_validate(raw_page)
             for schema in schema_page.schemas:
                 self._schemas[schema.schema_name] = Schema(
                     self.schema_client, self.registry_name, schema.schema_name
@@ -110,32 +110,34 @@ class SchemaRegistry:
     def _get_schema_content_for_model(self, schema_name, model: Type[BaseModel]) -> _SchemaCreateUpdateModel:
         opts = dict(RegistryName=self.registry_name, SchemaName=schema_name)
         response = self.schema_client.describe_schema(**opts)
-        schema_info = _SchemaCreateUpdateModel.parse_obj(response)
+        schema_info = _SchemaCreateUpdateModel.model_validate(response)
         self._model_schemas[model] = schema_info
         return schema_info 
 
     def _create_schema_for_model(self, schema_name: str, model: Type[BaseModel]):
+        import json
         opts = dict(
-            Content=model.schema_json(),
+            Content=json.dumps(model.model_json_schema()),
             RegistryName=self.registry_name,
             SchemaName=schema_name,
             Type="JSONSchemaDraft4",
         )
         response = self.schema_client.create_schema(**opts)
-        schema_info = _SchemaCreateUpdateModel.parse_obj(response)
+        schema_info = _SchemaCreateUpdateModel.model_validate(response)
         self._model_schemas[model] = schema_info
         return schema_info
 
     def _update_schema_for_model(self, schema_name: str, model: Type[BaseModel]):
+        import json
         opts = dict(
-            Content=model.schema_json(),
+            Content=json.dumps(model.model_json_schema()),
             RegistryName=self.registry_name,
             SchemaName=schema_name,
             Type="JSONSchemaDraft4",
         )
         try:
             response = self.schema_client.update_schema(**opts)
-            schema_info = _SchemaCreateUpdateModel.parse_obj(response)
+            schema_info = _SchemaCreateUpdateModel.model_validate(response)
             self._model_schemas[model] = schema_info
             return schema_info
         except self.schema_client.exceptions.ConflictException as e:
@@ -178,7 +180,7 @@ class SchemaRegistry:
         if model not in self._model_schemas:
             raise ModelNotRegisteredError(model)
 
-        return self._model_schemas[model].dict(
+        return self._model_schemas[model].model_dump(
             include={"schema_arn", "schema_name", "schema_version"}
         )
 
@@ -199,10 +201,10 @@ class SchemaRegistry:
             resources += extra_resources
 
         event_data = {
-            "schema": schema_info.dict(
+            "schema": schema_info.model_dump(
                 include={"schema_arn", "schema_name", "schema_version"}
             ),
-            "event": model.dict(by_alias=True),
+            "event": model.model_dump(by_alias=True),
         }
 
         detail_type_formatted = "{}:{}".format(
@@ -212,7 +214,7 @@ class SchemaRegistry:
 
         entry = dict(
             Source=sender,
-            Detail=model.json(by_alias=True),
+            Detail=model.model_dump_json(by_alias=True),
             Resources=resources,
             DetailType=detail_type_formatted,
             EventBusName=event_bus,

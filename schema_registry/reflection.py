@@ -1,7 +1,8 @@
 from typing import Optional, List, Any
 from datetime import datetime
 
-from pydantic import BaseModel, create_model, Field, PrivateAttr
+from pydantic import BaseModel, create_model, Field, ConfigDict
+from pydantic.fields import PrivateAttr
 from devtools import debug
 from jsonpointer import resolve_pointer
 
@@ -10,26 +11,26 @@ from schema_registry.client import SchemaRegistry
 
 
 def reflect_event(event_dict: dict) -> BaseModel:
-    event: Event = Event.parse_obj(event_dict)
+    event: Event = Event.model_validate(event_dict)
 
     registry: SchemaRegistry = SchemaRegistry(event.schema_registry)
     schema = registry.get_schema(event.schema_name)
     version = schema.get(version=event.schema_version)
     reflector = SchemaReflector(version.content_dict)
     model = reflector.create_model_for_jsonschema()
-    setattr(model, "__detail_type__", event_dict.get("detail-type"))
-    return model.parse_obj(event_dict.get("detail"))
+    instance = model.model_validate(event_dict.get("detail"))
+    instance._detail_type = event_dict.get("detail-type", "")
+    return instance
 
 
 class _ReflectedModel(BaseModel):
-    __detail_type__: str = PrivateAttr()
+    _detail_type: str = PrivateAttr(default="")
 
     @property
     def detail_type(self) -> Optional[str]:
-        return self.__detail_type__ or None
+        return self._detail_type or None
 
-    class Config:
-        alias_generator = lambda x: "fields_" if x == "fields" else x
+    model_config = ConfigDict(alias_generator=lambda x: "fields_" if x == "fields" else x)
 
 
 BaseEvent = _ReflectedModel

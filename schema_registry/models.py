@@ -1,7 +1,8 @@
 from typing import List, Optional, Dict, Literal
 from datetime import datetime
 
-from pydantic import create_model, BaseModel, Field, PrivateAttr, Json
+from pydantic import create_model, BaseModel, Field, ConfigDict
+from pydantic.fields import PrivateAttr
 
 from .utils import camel_generator
 
@@ -9,8 +10,7 @@ import json
 
 
 class _AWSResponseModel(BaseModel):
-    class Config:
-        alias_generator = camel_generator
+    model_config = ConfigDict(alias_generator=camel_generator)
 
 
 class _SchemaModel(_AWSResponseModel):
@@ -33,7 +33,7 @@ class _SchemaCreateUpdateModel(_SchemaVersionModel):
 
 class _SchemaContentModel(_SchemaCreateUpdateModel):
     content: str
-    _content: dict = PrivateAttr({})
+    _content: dict = PrivateAttr(default_factory=dict)
 
     @property
     def content_dict(self):
